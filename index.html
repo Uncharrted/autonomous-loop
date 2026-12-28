@@ -282,6 +282,7 @@ details summary{cursor:pointer;font-weight:700}
 @media (min-width:860px){.rlt{grid-template-columns:1fr 1fr;column-gap:40px}.rlt-r{grid-template-columns:14px 170px 1fr}.rlt-r p:last-child{grid-column:3}}
 
 /* 4 speeds */
+.trail{fill:none;stroke:var(--c);stroke-width:12;opacity:.75}
 .speeds{display:grid;gap:14px}
 .rings{width:100%;max-width:210px;display:block;margin:0 auto}
 .ringl{fill:none;stroke-width:12;opacity:.38}
@@ -1586,10 +1587,11 @@ function confetti(from0) {
 (() => {
   const spans = [['1 hour', 60], ['1 day', 1440], ['1 week', 10080], ['1 month', 43800], ['6 months', 262800], ['1 year', 525600], ['2 years', 1051200]];
   const R = [34, 84, 134, 184], names = D.loops.map(l => l.name.replace(' and cross-chip', ''));
-  const dots = [];
-  const pic = s('svg', { viewBox: '0 0 400 400', class: 'rings', role: 'img', 'aria-label': 'Four square rings, one inside the other. The inner loop spins fast, the outer ones barely move.' });
-  R.forEach((r, i) => { pic.append(s('rect', { x: 200 - r, y: 200 - r, width: r * 2, height: r * 2, class: `ringl r${i}` })); dots.push(s('rect', { x: -7, y: -7, width: 14, height: 14, class: `dot r${i}` })); });
-  pic.append(...dots);
+  const dots = [], trails = [];
+  const SHOW = 6; // seconds in which the chosen time passes
+  const pic = s('svg', { viewBox: '0 0 400 400', class: 'rings', role: 'img', 'aria-label': 'Four square rings, one inside the other. The shorter a loop, the faster it runs round its ring.' });
+  R.forEach((r, i) => { pic.append(s('rect', { x: 200 - r, y: 200 - r, width: r * 2, height: r * 2, class: `ringl r${i}` })); trails.push(s('rect', { x: 200 - r, y: 200 - r, width: r * 2, height: r * 2, pathLength: 1, 'stroke-dasharray': '0 1', class: `trail r${i}` })); dots.push(s('rect', { x: -7, y: -7, width: 14, height: 14, class: `dot r${i}` })); });
+  pic.append(...trails, ...dots);
   const place = (i, turn) => {
     const r = R[i], p = ((turn % 1) + 1) % 1 * 4, k = Math.floor(p), f = (p - k) * 2 * r;
     const [x, y] = [[-r + f, -r], [r, -r + f], [r - f, r], [-r, r - f]][k];
@@ -1599,19 +1601,43 @@ function confetti(from0) {
   const rows = D.loops.map((l, i) => h('div', { class: `loop r${i}` }, h('i', { class: 'sw' }), h('span', null, h('b', null, names[i]), h('small', null, l.speed)), h('span', { class: 'lap' }, lapEls[i], h('small', null, 'laps'))));
   const input = h('input', { type: 'range', min: 0, max: spans.length - 1, step: 1, value: 1, class: 'swiper-no-swiping', 'aria-label': 'How much time passes' });
   const label = h('output', { class: 'big' });
-  $('speedsBox').append(h('div', { class: 'speeds' }, pic, h('div', null, h('p', { class: 'guess-n' }, label, h('span', null, 'goes by')), input, h('div', { class: 'loops' }, rows))),
-    h('p', { class: 'note' }, `Laps use example times within each range: ${X.laps.map(l => l.example).join(', ')}. The rings aren't to scale.`));
+  $('speedsBox').append(h('div', { class: 'speeds' }, pic, h('div', null, h('p', { class: 'guess-n' }, label, h('span', null, RM ? 'goes by' : `goes by every ${SHOW} seconds`)), input, h('div', { class: 'loops' }, rows))),
+    h('p', { class: 'note' }, `Laps use example times within each range: ${X.laps.map(l => l.example).join(', ')}. ${RM ? '' : 'Every loop runs at its true pace for the time you pick; one too fast to see becomes a solid ring. '}Ring sizes aren't to scale.`));
+  /* Real laps per second while the chosen time passes in SHOW seconds. The eye and the screen lose track above
+     two or three a second, so from there the marker speeds up only gently and its trail closes into a full ring. */
+  let total = [], rate = [], turn = [0, 0, 0, 0], clock = 0, raf = 0, last = 0;
+  const seenRate = v => (v <= 1.5 ? v : 1.5 * (1 + 0.3 * Math.log(v / 1.5)));
+  const count = () => total.forEach((n, i) => { lapEls[i].textContent = Math.floor(clock >= SHOW ? n : rate[i] * clock).toLocaleString('en'); });
+  function paintIt() {
+    rate.forEach((v, i) => {
+      place(i, turn[i]);
+      if (RM) return;
+      const len = Math.min(1, v * 0.09, seenRate(v) * clock);
+      trails[i].setAttribute('stroke-dasharray', len >= 0.97 ? '1 0' : `${len.toFixed(4)} ${(1 - len).toFixed(4)}`);
+      trails[i].setAttribute('stroke-dashoffset', (len - turn[i] % 1).toFixed(4));
+      dots[i].style.opacity = len < 0.5 ? 1 : 1 - (len - 0.5) * 1.3;
+    });
+    count();
+  }
   input.oninput = () => {
     const [name, min] = spans[+input.value];
     label.textContent = name;
     input.setAttribute('aria-valuetext', name);
-    X.laps.forEach((l, i) => { const n = Math.floor(min / l.minutes); lapEls[i].textContent = n.toLocaleString('en'); rows[i].classList.toggle('none', n === 0); });
+    total = X.laps.map(l => Math.floor(min / l.minutes));
+    rate = X.laps.map(l => min / l.minutes / SHOW);
+    total.forEach((n, i) => rows[i].classList.toggle('none', n === 0));
+    turn = RM ? [0.1, 0.35, 0.6, 0.8] : [0, 0, 0, 0];
+    clock = RM ? SHOW : 0;
+    paintIt();
   };
   input.oninput();
-  const speed = [0.55, 0.14, 0.035, 0.006], turn = [0.1, 0.35, 0.6, 0.8];
-  turn.forEach((t, i) => place(i, t));
-  let raf = 0, last = 0;
-  const spin = t => { const d = Math.min(0.05, (t - last) / 1000); last = t; speed.forEach((v, i) => { turn[i] += v * d; place(i, turn[i]); }); raf = requestAnimationFrame(spin); };
+  const spin = t => {
+    const d = Math.min(0.05, (t - last) / 1000);
+    last = t; clock += d;
+    rate.forEach((v, i) => { turn[i] += seenRate(v) * d; });
+    paintIt();
+    raf = requestAnimationFrame(spin);
+  };
   onCard('speeds', () => { if (!RM && !raf) { last = performance.now(); raf = requestAnimationFrame(spin); } }, () => { cancelAnimationFrame(raf); raf = 0; });
 
   const head = h('div', { class: 'band-h', 'aria-hidden': 'true' }, X.phases.map((p, i) => h('span', null, i + 1)));
