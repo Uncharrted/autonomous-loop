@@ -131,10 +131,14 @@ h1{font-size:clamp(34px,10.4vw,46px);line-height:1.02}
 
 /* the opening: everything but the question waits */
 .macro h1{transform-origin:0 0}
+.qm{display:inline-block;overflow:visible}
+.qm-p{fill:var(--c)}
+.is-flying #die{z-index:2;pointer-events:none}
+.is-flying .pin{z-index:3}
 .opening .macro h1{opacity:0}
 .opening .bar,.opening #die,.opening #pins,.opening .live,.opening .macro>:not(h1){opacity:0}
 .opening .macro{border-color:transparent}
-.revealing .bar,.revealing #die,.revealing #pins,.revealing .live,.revealing .macro>:not(h1){transition:opacity .7s ease-out}
+.revealing .bar,.revealing #pins,.revealing .live,.revealing .macro>:not(h1){transition:opacity .7s ease-out}
 .revealing .macro{transition:border-color .7s ease-out}
 
 /* deck */
@@ -615,7 +619,7 @@ dialog::backdrop{background:rgb(13 17 32/.55)}
   <canvas id="die" role="img" aria-label="A small chip layout being placed live: coloured cells swap places until each group sits together and the wires between them are short"></canvas>
   <div id="pins" aria-hidden="true"></div>
   <div class="macro" id="macro">
-    <h1 id="question">Can AI design a chip by itself?</h1>
+    <h1 id="question">Can AI design a chip by itself<span class="sr">?</span><svg class="qm" id="qm" viewBox="0 0 522 720" style="width:0.522em;height:0.720em;vertical-align:-0.009em" aria-hidden="true"></svg></h1>
     <p>We studied what it would take: an AI that designs a chip, builds it, checks it and learns from the result, again and again, until the layout is ready for the factory.</p>
     <button type="button" class="btn" id="startBtn">Start, 13 cards</button>
   </div>
@@ -1153,6 +1157,13 @@ const dl = pairs => h('dl', null, pairs.filter(p => p && p[1]).map(([k, v]) => h
 const from = part => G.from.filter(f => f[0] === part);
 const fromTags = part => h('span', { class: 'froms' }, from(part).map(([, who, what]) => h('span', { class: who ? 'from' : 'from own' }, h('b', null, who ? X.field[who].short : 'Ours'), what ? ` ${what}` : '')));
 
+/* ---------- the cover's question mark, cut into the four colours of the squares ---------- */
+const QM = { // the "?" of Red Hat Display 750, 1000 units to the em, top at 0; and where it is cut: x, y, width, height
+  path: 'M181 501Q179 454 185 422Q191 390 209 364Q227 339 259 316L309 280Q342 255 356 235Q371 214 371 190Q371 166 356 147Q341 128 315 117Q290 106 257 106Q211 106 172 129Q134 152 111 192L10 148Q33 102 71 69Q109 36 158 18Q207 0 262 0Q328 0 381 24Q433 49 463 90Q493 131 493 184Q493 220 482 248Q471 277 445 303Q418 330 371 363L342 382Q310 404 297 431Q284 458 287 501ZM234 720Q203 720 181 698Q158 675 158 644Q158 613 181 591Q203 569 234 569Q265 569 287 591Q310 613 310 644Q310 675 287 698Q265 720 234 720Z',
+  cuts: [[0, 0, 252, 302], [252, 0, 270, 302], [0, 302, 522, 259], [0, 562, 522, 159]],
+};
+QM.cuts.forEach(([x, y, w, hh], i) => $('qm').append(s('clipPath', { id: `qc${i}` }, s('rect', { x, y, width: w, height: hh })), s('path', { d: QM.path, 'clip-path': `url(#qc${i})`, class: `l${[1, 2, 3, 4][i]} qm-p` })));
+
 /* ================= hero: a real, tiny placement loop ================= */
 (() => {
   const cv = $('die'), c2 = cv.getContext('2d'), host = $('top');
@@ -1162,6 +1173,7 @@ const fromTags = part => h('span', { class: 'froms' }, from(part).map(([, who, w
   $('pins').append(...pins, pulse);
   const rnd = n => Math.floor(Math.random() * n);
   let W = 0, H = 0, P = 40, cells = [], slots = [], nets = [], pinAt = [], tiles = [], col = {}, raf = 0, seen = true;
+  let fly = null;
   let tries = 0, goal = 0, wire0 = 0, wire = 0, temp = 0, done = false, shownAt = 0;
 
   const gap = () => (P < 30 ? 5 : 7);
@@ -1239,7 +1251,8 @@ const fromTags = part => h('span', { class: 'froms' }, from(part).map(([, who, w
     cells.forEach((c, i) => { c.slot = order[i]; slots[c.slot].c = c; if (jump) { c.x = slots[c.slot].x; c.y = slots[c.slot].y; } });
     wire0 = wire = nets.reduce((t, n) => t + len(n), 0);
     tries = 0; goal = cells.length * 520; temp = P * 1.6; done = false; shownAt = 0;
-    host.classList.remove('is-done');
+    fly = null;
+    host.classList.remove('is-done', 'is-flying');
   }
 
   function step(count) {
@@ -1262,6 +1275,7 @@ const fromTags = part => h('span', { class: 'froms' }, from(part).map(([, who, w
   }
 
   function draw() {
+    if (fly) { drawFlight(); return; }
     c2.clearRect(0, 0, W, H);
     const [a, , b] = pinAt;
     c2.strokeStyle = col.ink; c2.lineWidth = 3;
@@ -1280,6 +1294,59 @@ const fromTags = part => h('span', { class: 'froms' }, from(part).map(([, who, w
     for (const c of cells) c2.drawImage(tiles[c.g], c.x - half, c.y - half, half * 2, half * 2);
   }
 
+  /* The opening's last act: each colour of the "?" flies to its section as one block, and the block splits into squares. */
+  const ease = x => (x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2);
+  const clamp = x => Math.max(0, Math.min(1, x));
+  const TRAVEL = 950, LAG = 90, SPLIT = 850;
+  function launch() {
+    if (RM || !W) { run(); return; }
+    step(goal - tries); // the loop has been working behind the opening: finish it
+    const r = host.getBoundingClientRect(), q = $('qm').getBoundingClientRect(), k = q.width / $('qm').viewBox.baseVal.width;
+    fly = { t: 0, last: 0, x: q.left - r.left, y: q.top - r.top, k, path: new Path2D(QM.path) };
+    host.classList.add('is-flying');
+    readout();
+    if (raf) cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(frame);
+  }
+  function drawFlight() {
+    const F = fly, per = cells.length / 4, side = Math.ceil(Math.sqrt(per)), size = P - gap(), small = size * 0.62;
+    c2.clearRect(0, 0, W, H);
+    const wires = clamp((F.t - TRAVEL - LAG * 3 - SPLIT * 0.6) / 500), [a, , b] = pinAt;
+    c2.globalAlpha = clamp(F.t / 700);
+    c2.strokeStyle = col.ink; c2.lineWidth = 3; c2.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    if (wires) {
+      for (let g = 0; g < 4; g++) {
+        c2.beginPath();
+        for (const n of nets) if (n.g === g) { const p = at(n.a), q = at(n.b); c2.moveTo(p.x, p.y); c2.lineTo(q.x, p.y); c2.lineTo(q.x, q.y); }
+        c2.strokeStyle = col.l[g]; c2.globalAlpha = 0.6 * wires; c2.lineWidth = 1.3; c2.stroke();
+      }
+    }
+    c2.globalAlpha = 1;
+    for (let g = 0; g < 4; g++) {
+      const go1 = clamp((F.t - g * LAG) / TRAVEL), go = ease(go1), [x, y, w, hh] = QM.cuts[g];
+      const sx = F.x + (x + w / 2) * F.k, sy = F.y + (y + hh / 2) * F.k, px = sx + (pinAt[g].x - sx) * go, py = sy + (pinAt[g].y - sy) * go;
+      const block = side * small, from0 = Math.max(6, hh * F.k * 0.8), now = from0 + (block - from0) * go, melt = clamp((go1 - 0.1) / 0.35);
+      const open = clamp((F.t - g * LAG - TRAVEL) / SPLIT);
+      if (melt < 1) { // the piece of the "?" itself, growing into a block
+        c2.save(); c2.globalAlpha = 1 - melt; c2.translate(px, py); c2.scale(F.k * (1 + go), F.k * (1 + go)); c2.translate(-x - w / 2, -y - hh / 2);
+        c2.beginPath(); c2.rect(x, y, w, hh); c2.clip(); c2.fillStyle = col.l[g]; c2.fill(F.path); c2.restore();
+      }
+      if (open > 0) for (let i = 0; i < per; i++) {
+        const q = slots[cells[g * per + i].slot], cx = px + (i % side - (side - 1) / 2) * small, cy = py + (Math.floor(i / side) - (side - 1) / 2) * small;
+        const u = 1 - (1 - clamp(open * 1.5 - i / per * 0.5)) ** 3, z = small + (size - small) * u;
+        c2.drawImage(tiles[g], cx + (q.x - cx) * u - z / 2, cy + (q.y - cy) * u - z / 2, z, z);
+      }
+      if (melt > 0 && open < 0.25) { c2.globalAlpha = melt * (1 - open * 4); c2.fillStyle = col.l[g]; c2.fillRect(px - now / 2, py - now / 2, now, now); c2.globalAlpha = 1; }
+    }
+  }
+  function land() {
+    fly = null;
+    cells.forEach(c => { c.x = slots[c.slot].x; c.y = slots[c.slot].y; });
+    host.classList.remove('is-flying');
+    draw(); readout();
+    host.classList.add('is-done');
+  }
+
   function readout() {
     $('liveCut').textContent = `${Math.max(0, Math.round((1 - wire / wire0) * 100))}%`;
     $('liveTries').textContent = tries.toLocaleString('en');
@@ -1287,7 +1354,15 @@ const fromTags = part => h('span', { class: 'froms' }, from(part).map(([, who, w
 
   function frame(t) {
     raf = 0;
-    if (!seen || document.documentElement.classList.contains('opening')) return; // starts once the opening has made room
+    if (!seen) { if (fly) fly.last = 0; return; }
+    if (document.documentElement.classList.contains('opening')) { step(Math.ceil(goal / 60)); raf = requestAnimationFrame(frame); return; } // sorts out of sight
+    if (fly) {
+      fly.t += fly.last ? Math.min(50, t - fly.last) : 0; fly.last = t;
+      if (fly.t > TRAVEL + LAG * 3 + SPLIT + 250) { land(); return; }
+      drawFlight();
+      raf = requestAnimationFrame(frame);
+      return;
+    }
     if (!done) step(Math.ceil(goal / 400));
     let moving = false;
     for (const c of cells) {
@@ -1303,7 +1378,7 @@ const fromTags = part => h('span', { class: 'froms' }, from(part).map(([, who, w
     if (RM) { step(goal); cells.forEach(c => { c.x = slots[c.slot].x; c.y = slots[c.slot].y; }); draw(); readout(); host.classList.add('is-done'); return; }
     if (!raf) raf = requestAnimationFrame(frame);
   }
-  addEventListener('opened', () => run());
+  addEventListener('opened', launch);
   $('scramble').onclick = () => { scatter(false); run(); };
   themeListeners.push(() => { if (W) { colours(); draw(); } });
   onView(host, () => { seen = true; host.classList.remove('is-off'); if (W && !(done && host.classList.contains('is-done'))) run(); }, () => { seen = false; host.classList.add('is-off'); });
