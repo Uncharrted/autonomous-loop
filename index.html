@@ -488,8 +488,6 @@ details summary{cursor:pointer;font-weight:700}
 .bk.high{border-color:var(--l3)}.bk.high .bk-h{background:repeating-linear-gradient(-45deg,var(--l3) 0 2px,transparent 2px 6px),var(--l3t)}
 .bk.medium{border-color:var(--l4)}.bk.medium .bk-h{background:radial-gradient(circle at 3px 3px,var(--l4) 0 1.3px,transparent 1.5px) 0 0/6px 6px,var(--l4t)}
 @media (hover:hover){.bk:hover{background:var(--ink);color:var(--paper)}.bk:hover .bk-id{color:inherit}}
-.openq{border:2px dashed var(--ink);padding:16px 18px;display:grid;gap:10px}
-.openq p{max-width:80ch}
 @media (max-width:859px){.segs{width:100%}.seg{flex:1 1 auto;text-align:center;padding:8px 9px}.filters>div{width:100%}}
 @media (min-width:860px){.bk-map{grid-template-columns:repeat(4,1fr);align-items:start}.bk-t{grid-template-columns:1fr}.bk{min-height:54px}}
 
@@ -763,9 +761,6 @@ dialog::backdrop{background:rgb(13 17 32/.55)}
   </div>
   <div class="c-main" id="blkBox"></div>
   <p class="take">The first thing to solve is a reward that's both fast and honest.</p>
-  <div class="c-more">
-    <div class="openq" id="openq"></div>
-  </div>
 </article>
 
 <article class="card" data-id="plan" data-name="Plan" data-ch="road">
@@ -1890,11 +1885,6 @@ function confetti(from0) {
   $('blkBox').append(h('div', { class: 'filters' }, groupsOf.map(([name, ms]) => h('div', { role: 'group', 'aria-label': name }, h('p', { class: 'k' }, name), h('div', { class: 'segs' }, ms.map(() => btns[b++]))))), list, map);
   set('five');
 
-  const rule = D.rules.find(r => r.startsWith('Learning stays separable'));
-  $('openq').append(h('p', { class: 'k' }, 'Still an open question, not one of the 36'), h('h3', null, 'If we work inside a client, who owns what we build?'),
-    h('p', null, "Working in a client's own flow gets us their tools, their PDK and their data, which is the first fix for several blockers. But the client may then have a claim on the tools, models and architecture we build there. Can we reuse any of it, or publish the results?"),
-    h('p', null, h('b', null, 'What we have so far: '), `${lead(rule)[0].toLowerCase()}. ${noIds(lead(rule)[1])}`, ' The contract has to say who keeps what.'),
-    h('p', { class: 'tags' }, ['M1', 'C3', 'C4', 'C5', 'A4'].map(id => { const q = idBtn(id); q.append(h('span', null, BK[id].name)); return q; })));
 })();
 
 /* ================= 12 plan ================= */
